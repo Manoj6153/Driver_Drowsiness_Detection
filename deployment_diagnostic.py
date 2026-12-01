@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import av
@@ -95,10 +96,13 @@ if all_passed:
     class DiagnosticProcessor(VideoProcessorBase):
         def __init__(self):
             self.monitor = DrowsinessMonitor()
+            self.lock = threading.Lock()
+            self.frames_processed = 0
+            self.status = "WAITING FOR VIDEO"
 
         def recv(self, frame):
             image = frame.to_ndarray(format="bgr24")
-            annotated, _ = process_frame(
+            annotated, status = process_frame(
                 image,
                 model,
                 face_cascade,
@@ -106,13 +110,29 @@ if all_passed:
                 self.monitor,
                 alert=None,
             )
+            cv2.putText(
+                annotated,
+                "SERVER PROCESSING",
+                (15, 70),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.8,
+                (255, 255, 0),
+                2,
+            )
+            with self.lock:
+                self.frames_processed += 1
+                self.status = status
             return av.VideoFrame.from_ndarray(
                 annotated,
                 format="bgr24",
             )
 
+        def get_state(self):
+            with self.lock:
+                return self.frames_processed, self.status
+
     st.subheader("WebRTC component")
-    webrtc_streamer(
+    ctx = webrtc_streamer(
         key="deployment-diagnostic",
         video_processor_factory=DiagnosticProcessor,
         media_stream_constraints={"video": True, "audio": False},
@@ -123,3 +143,13 @@ if all_passed:
             ]
         },
     )
+
+    @st.fragment(run_every=0.5)
+    def show_processor_state():
+        if not ctx.state.playing or ctx.video_processor is None:
+            st.info("Start the camera to check server-side frame processing.")
+            return
+        count, status = ctx.video_processor.get_state()
+        st.success(f"Processed frames: {count} | Detection status: {status}")
+
+    show_processor_state()
