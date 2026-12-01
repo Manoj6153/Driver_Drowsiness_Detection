@@ -1,5 +1,3 @@
-import subprocess
-import sys
 import threading
 import time
 from functools import partial
@@ -12,67 +10,6 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "drowsiness_model.keras"
 ALERT_PATH = ROOT / "assets" / "alert.wav"
-
-CHECKS = [
-    (
-        "TensorFlow import",
-        "import tensorflow as tf; print(tf.__version__)",
-    ),
-    (
-        "Model load",
-        "import tensorflow as tf; "
-        f"tf.keras.models.load_model({str(MODEL_PATH)!r}, compile=False); "
-        "print('Model loaded')",
-    ),
-    (
-        "OpenCV import",
-        "import cv2; print(cv2.__version__)",
-    ),
-    (
-        "PyAV import",
-        "import av; print(av.__version__)",
-    ),
-    (
-        "Combined imports",
-        "import av, cv2, tensorflow as tf; "
-        "print(tf.__version__, cv2.__version__, av.__version__)",
-    ),
-    (
-        "Application module imports",
-        "from src.drowsiness_detector import DrowsinessMonitor, process_frame; "
-        "from src.eye_detection import load_cascades; "
-        "print('Application modules imported')",
-    ),
-    (
-        "Cascade loading",
-        "from src.eye_detection import load_cascades; "
-        "face, eyes = load_cascades(); "
-        "print(face.empty(), eyes.left.empty(), eyes.right.empty())",
-    ),
-    (
-        "WebRTC import",
-        "from streamlit_webrtc import VideoProcessorBase, webrtc_streamer; "
-        "print('WebRTC imported')",
-    ),
-]
-
-
-@st.cache_data(show_spinner="Running deployment checks...")
-def run_subprocess_checks():
-    results = []
-    for label, code in CHECKS:
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            capture_output=True,
-            text=True,
-            timeout=180,
-            check=False,
-        )
-        results.append((label, result.returncode, result.stdout, result.stderr))
-        if result.returncode != 0:
-            break
-    return results
-
 
 @st.cache_resource
 def load_main_process_resources():
@@ -87,19 +24,7 @@ def load_main_process_resources():
 st.title("Deployment startup diagnostic")
 st.write(f"Model file exists: {MODEL_PATH.is_file()}")
 
-results = run_subprocess_checks()
-for label, returncode, stdout, stderr in results:
-    st.subheader(label)
-    st.write(f"Exit code: {returncode}")
-    if stdout:
-        st.code(stdout)
-    if stderr:
-        st.code(stderr)
-    if returncode != 0:
-        st.error(f"{label} failed; later checks were skipped.")
-
-all_passed = bool(results) and all(returncode == 0 for _, returncode, _, _ in results)
-if all_passed:
+def render_diagnostic():
     st.subheader("Main Streamlit process")
 
     from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
@@ -215,3 +140,6 @@ if all_passed:
                 )
 
     update_status()
+
+
+render_diagnostic()
