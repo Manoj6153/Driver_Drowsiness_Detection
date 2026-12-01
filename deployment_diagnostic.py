@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import av
+import cv2
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
@@ -74,7 +76,21 @@ for label, code in CHECKS:
         break
 
 if all_passed:
+    st.subheader("Main Streamlit process")
+
+    import tensorflow as tf
     from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
+    from src.drowsiness_detector import DrowsinessMonitor, process_frame
+    from src.eye_detection import load_cascades
+
+    st.write(f"TensorFlow version: {tf.__version__}")
+    st.write(f"OpenCV: {cv2.__version__}; PyAV: {av.__version__}")
+    model = tf.keras.models.load_model(MODEL_PATH, compile=False)
+    face_cascade, eye_cascade = load_cascades()
+    monitor = DrowsinessMonitor()
+    st.success("Model and cascades loaded in the Streamlit process.")
+    st.write(f"Monitor status: {monitor.update(False)[0]}")
+    st.write(f"Frame processor imported: {process_frame.__name__}")
 
     class DiagnosticProcessor(VideoProcessorBase):
         def recv(self, frame):
