@@ -53,41 +53,58 @@ CHECKS = [
     ),
 ]
 
+
+@st.cache_data(show_spinner="Running deployment checks...")
+def run_subprocess_checks():
+    results = []
+    for label, code in CHECKS:
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        results.append((label, result.returncode, result.stdout, result.stderr))
+        if result.returncode != 0:
+            break
+    return results
+
+
+@st.cache_resource
+def load_main_process_resources():
+    import tensorflow as tf
+    from src.eye_detection import load_cascades
+
+    model = tf.keras.models.load_model(MODEL_PATH, compile=False)
+    face_cascade, eye_cascade = load_cascades()
+    return tf, model, face_cascade, eye_cascade
+
+
 st.title("Deployment startup diagnostic")
 st.write(f"Model file exists: {MODEL_PATH.is_file()}")
 
-all_passed = True
-for label, code in CHECKS:
+results = run_subprocess_checks()
+for label, returncode, stdout, stderr in results:
     st.subheader(label)
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        timeout=180,
-        check=False,
-    )
-    st.write(f"Exit code: {result.returncode}")
-    if result.stdout:
-        st.code(result.stdout)
-    if result.stderr:
-        st.code(result.stderr)
-    if result.returncode != 0:
+    st.write(f"Exit code: {returncode}")
+    if stdout:
+        st.code(stdout)
+    if stderr:
+        st.code(stderr)
+    if returncode != 0:
         st.error(f"{label} failed; later checks were skipped.")
-        all_passed = False
-        break
 
+all_passed = bool(results) and all(returncode == 0 for _, returncode, _, _ in results)
 if all_passed:
     st.subheader("Main Streamlit process")
 
-    import tensorflow as tf
     from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
     from src.drowsiness_detector import DrowsinessMonitor, process_frame
-    from src.eye_detection import load_cascades
 
+    tf, model, face_cascade, eye_cascade = load_main_process_resources()
     st.write(f"TensorFlow version: {tf.__version__}")
     st.write(f"OpenCV: {cv2.__version__}; PyAV: {av.__version__}")
-    model = tf.keras.models.load_model(MODEL_PATH, compile=False)
-    face_cascade, eye_cascade = load_cascades()
     monitor = DrowsinessMonitor()
     st.success("Model and cascades loaded in the Streamlit process.")
     st.write(f"Monitor status: {monitor.update(False)[0]}")
