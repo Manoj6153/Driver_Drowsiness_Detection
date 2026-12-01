@@ -31,11 +31,29 @@ CHECKS = [
         "import av, cv2, tensorflow as tf; "
         "print(tf.__version__, cv2.__version__, av.__version__)",
     ),
+    (
+        "Application module imports",
+        "from src.drowsiness_detector import DrowsinessMonitor, process_frame; "
+        "from src.eye_detection import load_cascades; "
+        "print('Application modules imported')",
+    ),
+    (
+        "Cascade loading",
+        "from src.eye_detection import load_cascades; "
+        "face, eyes = load_cascades(); "
+        "print(face.empty(), eyes.left.empty(), eyes.right.empty())",
+    ),
+    (
+        "WebRTC import",
+        "from streamlit_webrtc import VideoProcessorBase, webrtc_streamer; "
+        "print('WebRTC imported')",
+    ),
 ]
 
 st.title("Deployment startup diagnostic")
 st.write(f"Model file exists: {MODEL_PATH.is_file()}")
 
+all_passed = True
 for label, code in CHECKS:
     st.subheader(label)
     result = subprocess.run(
@@ -52,4 +70,20 @@ for label, code in CHECKS:
         st.code(result.stderr)
     if result.returncode != 0:
         st.error(f"{label} failed; later checks were skipped.")
+        all_passed = False
         break
+
+if all_passed:
+    from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
+
+    class DiagnosticProcessor(VideoProcessorBase):
+        def recv(self, frame):
+            return frame
+
+    st.subheader("WebRTC component")
+    webrtc_streamer(
+        key="deployment-diagnostic",
+        video_processor_factory=DiagnosticProcessor,
+        media_stream_constraints={"video": True, "audio": False},
+        async_processing=True,
+    )
