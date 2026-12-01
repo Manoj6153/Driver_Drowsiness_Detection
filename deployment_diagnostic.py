@@ -93,8 +93,23 @@ if all_passed:
     st.write(f"Frame processor imported: {process_frame.__name__}")
 
     class DiagnosticProcessor(VideoProcessorBase):
+        def __init__(self):
+            self.monitor = DrowsinessMonitor()
+
         def recv(self, frame):
-            return frame
+            image = frame.to_ndarray(format="bgr24")
+            annotated, _ = process_frame(
+                image,
+                model,
+                face_cascade,
+                eye_cascade,
+                self.monitor,
+                alert=None,
+            )
+            return av.VideoFrame.from_ndarray(
+                annotated,
+                format="bgr24",
+            )
 
     st.subheader("WebRTC component")
     webrtc_streamer(
@@ -102,4 +117,9 @@ if all_passed:
         video_processor_factory=DiagnosticProcessor,
         media_stream_constraints={"video": True, "audio": False},
         async_processing=True,
+        rtc_configuration={
+            "iceServers": [
+                {"urls": ["stun:stun.l.google.com:19302"]}
+            ]
+        },
     )
