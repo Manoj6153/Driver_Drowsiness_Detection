@@ -5,7 +5,6 @@ from functools import partial
 import av
 import cv2
 import streamlit as st
-import tensorflow as tf
 
 from streamlit_webrtc import (
     webrtc_streamer,
@@ -28,6 +27,8 @@ st.set_page_config(
 
 @st.cache_resource
 def load_resources():
+    import tensorflow as tf
+
     model = tf.keras.models.load_model(
         MODEL_PATH, compile=False
     )
