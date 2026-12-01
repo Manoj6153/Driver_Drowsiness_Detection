@@ -1,0 +1,55 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parent
+MODEL_PATH = ROOT / "models" / "drowsiness_model.keras"
+
+CHECKS = [
+    (
+        "TensorFlow import",
+        "import tensorflow as tf; print(tf.__version__)",
+    ),
+    (
+        "Model load",
+        "import tensorflow as tf; "
+        f"tf.keras.models.load_model({str(MODEL_PATH)!r}, compile=False); "
+        "print('Model loaded')",
+    ),
+    (
+        "OpenCV import",
+        "import cv2; print(cv2.__version__)",
+    ),
+    (
+        "PyAV import",
+        "import av; print(av.__version__)",
+    ),
+    (
+        "Combined imports",
+        "import av, cv2, tensorflow as tf; "
+        "print(tf.__version__, cv2.__version__, av.__version__)",
+    ),
+]
+
+st.title("Deployment startup diagnostic")
+st.write(f"Model file exists: {MODEL_PATH.is_file()}")
+
+for label, code in CHECKS:
+    st.subheader(label)
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    st.write(f"Exit code: {result.returncode}")
+    if result.stdout:
+        st.code(result.stdout)
+    if result.stderr:
+        st.code(result.stderr)
+    if result.returncode != 0:
+        st.error(f"{label} failed; later checks were skipped.")
+        break
