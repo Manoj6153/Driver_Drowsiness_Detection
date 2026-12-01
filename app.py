@@ -1,8 +1,6 @@
 
 from pathlib import Path
 from functools import partial
-import threading
-import time
 
 import av
 import cv2
@@ -19,7 +17,6 @@ from src.eye_detection import load_cascades
 
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "drowsiness_model.keras"
-ALERT_PATH = ROOT / "assets" / "alert.wav"
 
 
 st.set_page_config(
@@ -49,16 +46,11 @@ class RealtimeProcessor(VideoProcessorBase):
 
         self.monitor = DrowsinessMonitor(threshold)
 
-        self.lock = threading.Lock()
-        self.status = "WAITING FOR CAMERA"
-        self.duration = 0.0
-        self.alert_count = 0
-
     def recv(self, frame):
 
         image = frame.to_ndarray(format="bgr24")
 
-        annotated, status = process_frame(
+        annotated, _ = process_frame(
             image,
             self.model,
             self.face_cascade,
@@ -67,27 +59,9 @@ class RealtimeProcessor(VideoProcessorBase):
             alert=None
         )
 
-        duration = 0.0
-
-        if self.monitor.closed_since is not None:
-            duration = time.monotonic() - self.monitor.closed_since
-
-        with self.lock:
-            self.alert_count = self.monitor.alert_count
-            self.status = status
-            self.duration = duration
-
         return av.VideoFrame.from_ndarray(
             annotated, format="bgr24"
         )
-
-    def get_state(self):
-        with self.lock:
-            return (
-                self.status,
-                self.duration,
-                self.alert_count
-            )
 
 
 st.title("🚗 Driver Drowsiness Detection")
@@ -103,8 +77,8 @@ threshold = st.sidebar.slider(
 )
 
 st.sidebar.info(
-    "An alert starts after the selected closure duration, "
-    "then repeats every 2 seconds until the eyes reopen."
+    "A visual warning appears after the selected closure duration "
+    "and remains until the eyes reopen. Automatic audio alerts are off."
 )
 
 if not MODEL_PATH.exists():
@@ -119,7 +93,7 @@ except Exception as error:
 
 st.subheader("Live Webcam Monitoring")
 
-ctx = webrtc_streamer(
+webrtc_streamer(
     key="driver-drowsiness",
     video_processor_factory=partial(
         RealtimeProcessor,
@@ -140,57 +114,7 @@ ctx = webrtc_streamer(
     }
 )
 
-status_area = st.empty()
-duration_area = st.empty()
-alert_area = st.empty()
-
-
-@st.fragment(run_every=0.5)
-def update_status():
-
-    if not ctx.state.playing or ctx.video_processor is None:
-        status_area.info("Start the camera to begin monitoring.")
-        duration_area.empty()
-        return
-
-    status, duration, alert_count = (
-        ctx.video_processor.get_state()
-    )
-
-    if status == "DROWSINESS DETECTED":
-        status_area.error("🚨 DROWSINESS ALERT!")
-    elif status == "EYES CLOSED":
-        status_area.warning("⚠️ Eyes closed")
-    elif status == "NO EYES DETECTED":
-        status_area.warning("Eyes not detected")
-    else:
-        status_area.success("✅ NORMAL - Driver alert")
-
-    duration_area.metric(
-        "Continuous eye closure",
-        f"{duration:.1f} seconds"
-    )
-
-    if "last_alert_count" not in st.session_state:
-        st.session_state.last_alert_count = 0
-
-    processor_id = id(ctx.video_processor)
-    if st.session_state.get("alert_processor_id") != processor_id:
-        st.session_state.alert_processor_id = processor_id
-        st.session_state.last_alert_count = 0
-
-    if alert_count > st.session_state.last_alert_count:
-        st.session_state.last_alert_count = alert_count
-
-        if ALERT_PATH.exists():
-            st.audio(
-                ALERT_PATH.read_bytes(),
-                format="audio/wav",
-                autoplay=True
-            )
-
-
-update_status()
+st.info("Start the camera; detection status is displayed on the video.")
 
 st.divider()
 
