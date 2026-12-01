@@ -11,26 +11,37 @@ ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "drowsiness_model.keras"
 ALERT_PATH = ROOT / "assets" / "alert.wav"
 
+print("Diagnostic: Python imports complete", flush=True)
+
+
 @st.cache_resource
 def load_main_process_resources():
+    print("Diagnostic: importing TensorFlow", flush=True)
     import tensorflow as tf
     from src.eye_detection import load_cascades
 
+    print("Diagnostic: loading model", flush=True)
     model = tf.keras.models.load_model(MODEL_PATH, compile=False)
+    print("Diagnostic: model loaded; loading cascades", flush=True)
     face_cascade, eye_cascade = load_cascades()
+    print("Diagnostic: cascades loaded", flush=True)
     return tf, model, face_cascade, eye_cascade
 
 
 st.title("Deployment startup diagnostic")
 st.write(f"Model file exists: {MODEL_PATH.is_file()}")
 
+
 def render_diagnostic():
     st.subheader("Main Streamlit process")
 
+    print("Diagnostic: importing application modules", flush=True)
     from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
     from src.drowsiness_detector import DrowsinessMonitor, process_frame
 
+    print("Diagnostic: loading cached resources", flush=True)
     tf, model, face_cascade, eye_cascade = load_main_process_resources()
+    print("Diagnostic: cached resources ready", flush=True)
     st.write(f"TensorFlow version: {tf.__version__}")
     st.write(f"OpenCV: {cv2.__version__}; PyAV: {av.__version__}")
     monitor = DrowsinessMonitor()
@@ -85,6 +96,7 @@ def render_diagnostic():
                 return self.status, self.duration, self.alert_count
 
     st.subheader("WebRTC component")
+    print("Diagnostic: creating WebRTC component", flush=True)
     ctx = webrtc_streamer(
         key="driver-drowsiness",
         video_processor_factory=partial(
@@ -102,6 +114,7 @@ def render_diagnostic():
             ]
         },
     )
+    print("Diagnostic: WebRTC component created", flush=True)
 
     status_area = st.empty()
     duration_area = st.empty()
@@ -140,6 +153,7 @@ def render_diagnostic():
                 )
 
     update_status()
+    print("Diagnostic: status fragment initialized", flush=True)
 
 
 render_diagnostic()
